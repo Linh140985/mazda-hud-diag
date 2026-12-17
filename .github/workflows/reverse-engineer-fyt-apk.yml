@@ -1,0 +1,68 @@
+name: Cloud Reverse Engineering FYT APKs (Verify-First)
+
+on:
+  workflow_dispatch:
+    inputs:
+      canbus_apk_gdrive_id:
+        description: 'Google Drive File ID for com.syu.canbus.apk (public/anyone-with-link)'
+        required: true
+        default: ''
+      ms_apk_gdrive_id:
+        description: 'Google Drive File ID for com.syu.ms.apk (public/anyone-with-link)'
+        required: true
+        default: ''
+
+jobs:
+  reverse_engineer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install tools (python3, gdown, jadx, apktool)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip zip curl python3-pip
+          pip3 install gdown
+          curl -L https://github.com/skylot/jadx/releases/download/v1.5.0/jadx-1.5.0.zip -o jadx.zip
+          unzip -q jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          curl -L https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.9.3.jar -o /tmp/apktool.jar
+
+      - name: Download APKs from Google Drive
+        run: |
+          mkdir -p work/apks work/report
+          gdown "https://drive.google.com/uc?id=${{ github.event.inputs.canbus_apk_gdrive_id }}" -O work/apks/canbus.apk
+          gdown "https://drive.google.com/uc?id=${{ github.event.inputs.ms_apk_gdrive_id }}" -O work/apks/ms.apk
+
+      - name: Verify SHA-256 and ZIP CRC integrity
+        run: |
+          sha256sum work/apks/canbus.apk work/apks/ms.apk > work/report/checksums.txt
+          unzip -t work/apks/canbus.apk | tail -n 5 >> work/report/checksums.txt
+          unzip -t work/apks/ms.apk | tail -n 5 >> work/report/checksums.txt
+          cat work/report/checksums.txt
+
+      - name: Extract AndroidManifest.xml with apktool
+        run: |
+          java -jar /tmp/apktool.jar d -s -f work/apks/canbus.apk -o work/canbus_res
+          java -jar /tmp/apktool.jar d -s -f work/apks/ms.apk -o work/ms_res
+          cp work/canbus_res/AndroidManifest.xml work/report/canbus_AndroidManifest.xml
+          cp work/ms_res/AndroidManifest.xml work/report/ms_AndroidManifest.xml
+
+      - name: Decompile target classes with JADX
+        run: |
+          /tmp/jadx/bin/jadx -d work/canbus_src --no-res work/apks/canbus.apk || true
+          /tmp/jadx/bin/jadx -d work/ms_src --no-res work/apks/ms.apk || true
+          mkdir -p work/report/canbus_targets work/report/ms_targets
+          for pat in "ActivityLauncher" "MazdAllIndexAct" "MazdAllCarSet" "Callback_0439_OD_MZD_ALL" "Callback_0439_RZC_MZD_ALL" "Callback_0443_WC2_MAZD_ALL" "ActivityMzdAllHUDCarSet" "RemoteModuleProxy" "DataCanbus" "FinalCanbus"; do
+            find work/canbus_src -type f -name "*${pat}*.java" -exec cp --parents {} work/report/canbus_targets/ \;
+          done
+          find work/ms_src -type f \( -name "*Service*" -o -name "*Remote*" -o -name "*Binder*" -o -name "*Canbus*" \) -exec cp --parents {} work/report/ms_targets/ \;
+
+      - name: Package RE Report
+        run: |
+          cd work
+          zip -r fyt-re-report.zip report/
+
+      - name: Upload Reverse Engineering Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FYT-Reverse-Engineering-Report
+          path: work/fyt-re-report.zip

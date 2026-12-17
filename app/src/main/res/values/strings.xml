@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mazda HUD Diagnostic V0.1</string>
+    <string name="subtitle_readonly">Chế độ CHỈ ĐỌC — Không gửi lệnh điều khiển xe</string>
+    <string name="btn_run_diag">Chạy chẩn đoán (Chỉ đọc)</string>
+    <string name="btn_export_logs">Lưu TXT + JSON</string>
+    <string name="btn_share_log">Chia sẻ / Copy USB</string>
+</resources>
